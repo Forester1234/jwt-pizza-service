@@ -78,6 +78,20 @@ orderRouter.docs = [
   },
 ];
 
+// inject chaos
+let enableChaos = false;
+orderRouter.put(
+  "/chaos/:state",
+  authRouter.authenticateToken,
+  asyncHandler(async (req, res) => {
+    if (req.user.isRole(Role.Admin)) {
+      enableChaos = req.params.state === "true";
+    }
+
+    res.json({ chaos: enableChaos });
+  }),
+);
+
 // getMenu
 orderRouter.get(
   "/menu",
@@ -114,6 +128,13 @@ orderRouter.get(
 orderRouter.post(
   "/",
   authRouter.authenticateToken,
+  (req, res, next) => {
+    if (enableChaos && Math.random() < 0.5) {
+      throw new StatusCodeError("Chaos monkey", 500);
+    }
+
+    next();
+  },
   asyncHandler(async (req, res) => {
     const orderReq = req.body;
     const order = await DB.addDinerOrder(req.user, orderReq);
