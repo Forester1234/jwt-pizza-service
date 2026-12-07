@@ -119,6 +119,33 @@ test('deleteFranchise', async () => {
     expect(res.body).toHaveProperty('message', 'franchise deleted');
 });
 
+test('diner cannot delete a franchise', async () => {
+    const franchise = {
+        name: `franchise-${randomName()}`,
+        admins: [{ email: userEmail }],
+    };
+
+    const createRes = await request(app)
+        .post('/api/franchise')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(franchise);
+
+    const deleteRes = await request(app)
+        .delete(`/api/franchise/${createRes.body.id}`)
+        .set('Authorization', `Bearer ${userToken}`);
+
+    const listRes = await request(app)
+        .get(`/api/franchise?name=${encodeURIComponent(franchise.name)}`)
+        .set('Authorization', `Bearer ${userToken}`);
+
+    expect(createRes.status).toBe(200);
+    expect(deleteRes.status).toBe(403);
+    expect(deleteRes.body.message).toBe('unable to delete a franchise');
+    expect(listRes.body.franchises).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: createRes.body.id })]),
+    );
+});
+
 test('createStore', async () => {
     const franchise = {
         name: `franchise-${randomName()}`,
