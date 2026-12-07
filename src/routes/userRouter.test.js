@@ -1,5 +1,6 @@
 const request = require("supertest");
 const app = require("../service");
+const { DB, Role } = require("../database/database.js");
 
 test('list users unauthorized', async () => {
   const listUsersRes = await request(app).get('/api/user');
@@ -12,6 +13,44 @@ test('list users', async () => {
     .get('/api/user')
     .set('Authorization', 'Bearer ' + userToken);
   expect(listUsersRes.status).toBe(200);
+});
+
+test('diner cannot delete another user', async () => {
+  const [, dinerToken] = await registerUser(request(app));
+  const [target] = await registerUser(request(app));
+
+  const deleteRes = await request(app)
+    .delete(`/api/user/${target.id}`)
+    .set('Authorization', `Bearer ${dinerToken}`);
+
+  expect(deleteRes.status).toBe(403);
+  expect(deleteRes.body.message).toBe('unauthorized');
+
+  const loginRes = await request(app)
+    .put('/api/auth')
+    .send({ email: target.email, password: target.password });
+  expect(loginRes.status).toBe(200);
+});
+
+test('admin can delete another user', async () => {
+  const adminPassword = 'toomanysecrets';
+  const admin = await DB.addUser({
+    name: randomName(),
+    email: `${randomName()}@admin.com`,
+    password: adminPassword,
+    roles: [{ role: Role.Admin }],
+  });
+  const adminLogin = await request(app)
+    .put('/api/auth')
+    .send({ email: admin.email, password: adminPassword });
+  const [target] = await registerUser(request(app));
+
+  const deleteRes = await request(app)
+    .delete(`/api/user/${target.id}`)
+    .set('Authorization', `Bearer ${adminLogin.body.token}`);
+
+  expect(deleteRes.status).toBe(200);
+  expect(deleteRes.body.message).toBe('User deleted');
 });
 
 async function registerUser(service) {
