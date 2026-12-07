@@ -64,8 +64,8 @@ orderRouter.docs = [
     method: "POST",
     path: "/api/order",
     requiresAuth: true,
-    description: "Create a order for the authenticated user",
-    example: `curl -X POST localhost:3000/api/order -H 'Content-Type: application/json' -d '{"franchiseId": 1, "storeId":1, "items":[{ "menuId": 1, "description": "Veggie", "price": 0.05 }]}'  -H 'Authorization: Bearer tttttt'`,
+    description: "Create an order using menu prices for the authenticated user",
+    example: `curl -X POST localhost:3000/api/order -H 'Content-Type: application/json' -d '{"franchiseId": 1, "storeId":1, "items":[{ "menuId": 1 }]}'  -H 'Authorization: Bearer tttttt'`,
     response: {
       order: {
         franchiseId: 1,
@@ -138,6 +138,7 @@ orderRouter.post(
   asyncHandler(async (req, res) => {
     const orderReq = req.body;
     const order = await DB.addDinerOrder(req.user, orderReq);
+    const orderTotal = order.items.reduce((total, item) => total + item.price, 0);
     // start timer
     const startTime = Date.now();
 
@@ -171,10 +172,8 @@ orderRouter.post(
 
       // find time from timer
       const latency = Date.now() - startTime;
-      // calculate order price
-      const price = order.items.reduce((total, item) => total + item.price, 0);
       // record metrics for purchase
-      metrics.pizzaPurchase(r.ok, latency, r.ok ? price : 0);
+      metrics.pizzaPurchase(r.ok, latency, r.ok ? orderTotal : 0);
       if (r.ok) {
         res.send({ order, followLinkToEndChaos: j.reportUrl, jwt: j.jwt });
       } else {

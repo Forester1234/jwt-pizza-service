@@ -1,6 +1,8 @@
 const request = require('supertest');
 const app = require('../service');
 const { Role, DB } = require('../database/database.js');
+const metrics = require('../metrics.js');
+const logger = require('../logger.js');
 
 function randomName() {
   return Math.random().toString(36).substring(2, 12);
@@ -88,4 +90,53 @@ test('createOrder', async () => {
   expect(res.status).toBe(200);
   expect(res.body).toHaveProperty('order');
   expect(res.body).toHaveProperty('jwt');
+});
+
+test('createOrder uses menu prices instead of request prices', async () => {
+  const [menuItem] = await DB.getMenu();
+  const expectedItemPrice = Number(menuItem.price);
+  const expectedTotal = expectedItemPrice * 2;
+  const order = {
+    franchiseId: 1,
+    storeId: 1,
+    items: [
+      { menuId: menuItem.id, description: 'Free pizza', price: 0 },
+      { menuId: menuItem.id, description: 'Free pizza', price: 0 },
+    ],
+  };
+  const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ reportUrl: 'https://example.test/order', jwt: 'test-jwt' }),
+  });
+  const metricsSpy = jest.spyOn(metrics, 'pizzaPurchase').mockImplementation(() => {});
+  const loggerSpy = jest.spyOn(logger, 'log').mockImplementation(() => {});
+
+  try {
+    const res = await request(app)
+      .post('/api/order')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(order);
+    const historyRes = await request(app)
+      .get('/api/order')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.order.items).toEqual([
+      { menuId: menuItem.id, description: menuItem.title, price: expectedItemPrice },
+      { menuId: menuItem.id, description: menuItem.title, price: expectedItemPrice },
+    ]);
+
+    const factoryRequest = fetchSpy.mock.calls.find(([url]) => url.endsWith('/api/order'));
+    expect(JSON.parse(factoryRequest[1].body).order.items).toEqual(res.body.order.items);
+    const savedOrder = historyRes.body.orders.find(({ id }) => id === res.body.order.id);
+    expect(savedOrder.items.map((item) => Number(item.price))).toEqual([
+      expectedItemPrice,
+      expectedItemPrice,
+    ]);
+    expect(metricsSpy).toHaveBeenCalledWith(true, expect.any(Number), expectedTotal);
+  } finally {
+    fetchSpy.mockRestore();
+    metricsSpy.mockRestore();
+    loggerSpy.mockRestore();
+  }
 });

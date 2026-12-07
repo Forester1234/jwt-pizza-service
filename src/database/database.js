@@ -277,21 +277,44 @@ class DB {
   async addDinerOrder(user, order) {
     const connection = await this.getConnection();
     try {
+      const items = [];
+      for (const item of order.items) {
+        const menuRows = await this.query(
+          connection,
+          `SELECT id, title, price FROM menu WHERE id = ?`,
+          [item.menuId],
+        );
+        const menuItem = menuRows[0];
+        if (!menuItem) {
+          throw new StatusCodeError("unknown menu item", 404);
+        }
+
+        items.push({
+          menuId: menuItem.id,
+          description: menuItem.title,
+          price: Number(menuItem.price),
+        });
+      }
+
       const orderResult = await this.query(
         connection,
         `INSERT INTO dinerOrder (dinerId, franchiseId, storeId, date) VALUES (?, ?, ?, now())`,
         [user.id, order.franchiseId, order.storeId],
       );
       const orderId = orderResult.insertId;
-      for (const item of order.items) {
-        const menuId = await this.getID(connection, "id", item.menuId, "menu");
+      for (const item of items) {
         await this.query(
           connection,
           `INSERT INTO orderItem (orderId, menuId, description, price) VALUES (?, ?, ?, ?)`,
-          [orderId, menuId, item.description, item.price],
+          [orderId, item.menuId, item.description, item.price],
         );
       }
-      return { ...order, id: orderId };
+      return {
+        franchiseId: order.franchiseId,
+        storeId: order.storeId,
+        items,
+        id: orderId,
+      };
     } finally {
       connection.end();
     }
