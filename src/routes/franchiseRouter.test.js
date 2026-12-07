@@ -140,7 +140,7 @@ test('diner cannot delete a franchise', async () => {
 
     expect(createRes.status).toBe(200);
     expect(deleteRes.status).toBe(403);
-    expect(deleteRes.body.message).toBe('unable to delete a franchise');
+    expect(deleteRes.body.message).toBe('Request failed');
     expect(listRes.body.franchises).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: createRes.body.id })]),
     );

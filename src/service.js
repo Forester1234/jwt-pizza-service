@@ -70,15 +70,16 @@ app.use("*", (req, res) => {
 
 // Default error handler for all exceptions and errors.
 app.use((err, req, res, next) => {
-  logger.log(err.statusCode >= 500 ? "error" : "warn", "error", {
+  const statusCode = err.statusCode ?? 500;
+  logger.log(statusCode >= 500 ? "error" : "warn", "error", {
     message: err.message,
     stack: err.stack,
-    statusCode: err.statusCode ?? 500,
+    statusCode,
     user: req.user?.name,
   });
-  res
-    .status(err.statusCode ?? 500)
-    .json({ message: err.message, stack: err.stack });
+  res.status(statusCode).json({
+    message: statusCode >= 500 ? "Internal server error" : "Request failed",
+  });
   next();
 });
 

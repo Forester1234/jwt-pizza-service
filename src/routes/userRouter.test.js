@@ -1,6 +1,7 @@
 const request = require("supertest");
 const app = require("../service");
 const { DB, Role } = require("../database/database.js");
+const logger = require("../logger.js");
 
 test('list users unauthorized', async () => {
   const listUsersRes = await request(app).get('/api/user');
@@ -23,6 +24,31 @@ test('diner cannot list users', async () => {
 
   expect(listUsersRes.status).toBe(403);
   expect(listUsersRes.body.message).toBe('unauthorized');
+});
+
+test('update errors do not expose internal details', async () => {
+  const [user, userToken] = await registerUser(request(app));
+  const logSpy = jest.spyOn(logger, 'log').mockImplementation(() => {});
+
+  try {
+    const updateRes = await request(app)
+      .put(`/api/user/${user.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: "Diner's name" });
+
+    expect(updateRes.status).toBe(500);
+    expect(updateRes.body).toEqual({ message: 'Internal server error' });
+    expect(logSpy).toHaveBeenCalledWith(
+      'error',
+      'error',
+      expect.objectContaining({
+        message: expect.any(String),
+        stack: expect.any(String),
+      }),
+    );
+  } finally {
+    logSpy.mockRestore();
+  }
 });
 
 test('diner cannot delete another user', async () => {
