@@ -8,11 +8,21 @@ test('list users unauthorized', async () => {
 });
 
 test('list users', async () => {
-  const [, userToken] = await registerUser(request(app));
+  const adminToken = await createAdminToken();
   const listUsersRes = await request(app)
     .get('/api/user')
-    .set('Authorization', 'Bearer ' + userToken);
+    .set('Authorization', `Bearer ${adminToken}`);
   expect(listUsersRes.status).toBe(200);
+});
+
+test('diner cannot list users', async () => {
+  const [, dinerToken] = await registerUser(request(app));
+  const listUsersRes = await request(app)
+    .get('/api/user')
+    .set('Authorization', `Bearer ${dinerToken}`);
+
+  expect(listUsersRes.status).toBe(403);
+  expect(listUsersRes.body.message).toBe('unauthorized');
 });
 
 test('diner cannot delete another user', async () => {
@@ -33,25 +43,31 @@ test('diner cannot delete another user', async () => {
 });
 
 test('admin can delete another user', async () => {
-  const adminPassword = 'toomanysecrets';
-  const admin = await DB.addUser({
-    name: randomName(),
-    email: `${randomName()}@admin.com`,
-    password: adminPassword,
-    roles: [{ role: Role.Admin }],
-  });
-  const adminLogin = await request(app)
-    .put('/api/auth')
-    .send({ email: admin.email, password: adminPassword });
+  const adminToken = await createAdminToken();
   const [target] = await registerUser(request(app));
 
   const deleteRes = await request(app)
     .delete(`/api/user/${target.id}`)
-    .set('Authorization', `Bearer ${adminLogin.body.token}`);
+    .set('Authorization', `Bearer ${adminToken}`);
 
   expect(deleteRes.status).toBe(200);
   expect(deleteRes.body.message).toBe('User deleted');
 });
+
+async function createAdminToken() {
+  const password = 'toomanysecrets';
+  const admin = await DB.addUser({
+    name: randomName(),
+    email: `${randomName()}@admin.com`,
+    password,
+    roles: [{ role: Role.Admin }],
+  });
+  const loginRes = await request(app)
+    .put('/api/auth')
+    .send({ email: admin.email, password });
+
+  return loginRes.body.token;
+}
 
 async function registerUser(service) {
   const testUser = {

@@ -10,7 +10,7 @@ userRouter.docs = [
     method: "GET",
     path: "/api/user?page=1&limit=10&name=*",
     requiresAuth: true,
-    description: "Gets a list of users",
+    description: "Gets a list of users (administrator only)",
     example: `curl -X GET localhost:3000/api/user -H 'Authorization: Bearer tttttt'`,
     response: {
       users: [
@@ -126,6 +126,9 @@ userRouter.get(
   "/",
   authRouter.authenticateToken,
   asyncHandler(async (req, res) => {
+    if (!req.user.isRole(Role.Admin)) {
+      return res.status(403).json({ message: "unauthorized" });
+    }
 
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.max(1, Number.parseInt(req.query.limit, 10) || 10);
